@@ -2,6 +2,7 @@ import { useState } from 'react';
 import axios from 'axios';
 import { X, Loader2, Calendar } from 'lucide-react';
 import type { Task } from '../pages/DashboardPage';
+import { API_BASE } from '../config';
 
 const PRIORITIES = ['low', 'medium', 'high'] as const;
 const CATEGORIES = ['study', 'work', 'personal', 'project', 'fitness', 'shopping', 'other'] as const;
@@ -26,7 +27,7 @@ export default function AddTaskModal({ workspaceId, token, onClose, onCreated }:
     if (!form.title.trim()) { setError('Title is required'); return; }
     setLoading(true);
     try {
-      const res = await axios.post('/api/tasks', {
+      const res = await axios.post(`${API_BASE}/tasks`, {
         ...form, workspaceId,
         dueDate: form.dueDate || null
       }, { headers: { Authorization: `Bearer ${token}` } });
