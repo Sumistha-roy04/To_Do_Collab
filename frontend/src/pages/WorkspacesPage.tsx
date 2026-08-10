@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { API_BASE } from '../config';
 import {
   Plus, Users, Hash, LogOut, ChevronRight, Loader2,
   Globe, Lock, Settings, X, CheckSquare, UserCircle
@@ -27,7 +28,7 @@ export default function WorkspacesPage() {
   const [joinCode, setJoinCode] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
-  const api = axios.create({ baseURL: '/api', headers: { Authorization: `Bearer ${token}` } });
+  const api = axios.create({ baseURL: API_BASE, headers: { Authorization: `Bearer ${token}` } });
 
   const fetchWorkspaces = async () => {
     try {

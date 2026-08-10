@@ -3,6 +3,7 @@ import axios from 'axios';
 import { X, Loader2, RefreshCw, Trash2, Copy, Check } from 'lucide-react';
 import type { Workspace } from '../pages/DashboardPage';
 import { useToast } from '../contexts/ToastContext';
+import { API_BASE } from '../config';
 
 interface Props {
   workspace: Workspace;
@@ -19,7 +20,7 @@ export default function WorkspaceSettingsModal({ workspace, token, onClose, onUp
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<'general' | 'danger'>('general');
 
-  const api = axios.create({ baseURL: '/api', headers: { Authorization: `Bearer ${token}` } });
+  const api = axios.create({ baseURL: API_BASE, headers: { Authorization: `Bearer ${token}` } });
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();

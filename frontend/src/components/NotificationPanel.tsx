@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { X, Bell, Check, CheckCheck } from 'lucide-react';
+import { API_BASE } from '../config';
 
 interface Notification {
   id: string; type: string; message: string; read: boolean; createdAt: string;
@@ -12,7 +13,7 @@ export default function NotificationPanel({ token, onClose }: Props) {
   const [notifs, setNotifs] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const api = axios.create({ baseURL: '/api', headers: { Authorization: `Bearer ${token}` } });
+  const api = axios.create({ baseURL: API_BASE, headers: { Authorization: `Bearer ${token}` } });
 
   useEffect(() => {
     api.get('/notifications').then(r => setNotifs(r.data)).finally(() => setLoading(false));

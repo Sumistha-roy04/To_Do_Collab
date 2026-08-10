@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { Socket } from 'socket.io-client';
+import { API_BASE } from '../config';
 import {
   Plus, Edit3, CheckCircle2, Circle, Trash2,
   RefreshCw, History, ChevronDown
@@ -83,7 +84,7 @@ export default function ActivityFeed({ workspaceId, token, socket, currentUserId
   const PAGE_SIZE = 20;
 
   const api = useCallback(() => axios.create({
-    baseURL: '/api',
+    baseURL: API_BASE,
     headers: { Authorization: `Bearer ${token}` }
   }), [token]);
 

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import { API_BASE } from '../config';
 
 export interface User {
   id: string;
@@ -28,7 +29,7 @@ export const useAuth = () => {
   return ctx;
 };
 
-const API = axios.create({ baseURL: '/api' });
+const API = axios.create({ baseURL: API_BASE });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);

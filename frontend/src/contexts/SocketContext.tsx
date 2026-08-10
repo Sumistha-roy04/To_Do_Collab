@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from './AuthContext';
+import { BACKEND_URL } from '../config';
 
 interface SocketContextType {
   socket: Socket | null;
@@ -31,8 +32,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
 
-    const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5001';
-    const newSocket = io(BACKEND_URL, { transports: ['websocket', 'polling'] });
+    const socketUrl = BACKEND_URL || 'http://localhost:5001';
+    const newSocket = io(socketUrl, { transports: ['websocket', 'polling'] });
     socketRef.current = newSocket;
 
     newSocket.on('connect', () => {

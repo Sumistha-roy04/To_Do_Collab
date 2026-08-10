@@ -4,6 +4,7 @@ import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useSocket } from '../contexts/SocketContext';
+import { API_BASE } from '../config';
 import {
   Plus, Search, Bell, ChevronLeft, Settings, Users,
   Filter, CheckSquare, Clock, AlertTriangle, RefreshCw,
@@ -62,7 +63,7 @@ export default function DashboardPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const api = useCallback(() => axios.create({
-    baseURL: '/api', headers: { Authorization: `Bearer ${token}` }
+    baseURL: API_BASE, headers: { Authorization: `Bearer ${token}` }
   }), [token]);
 
   // Fetch workspace + tasks
