@@ -419,23 +419,21 @@ export default function DashboardPage() {
                         setFilterUser(prev => prev === m.userId ? 'all' : m.userId);
                         if (filter === 'history') setFilter('all');
                       }}
-                      className={`w-full text-left flex items-center gap-2.5 p-1.5 rounded-xl transition-all hover:bg-white/5 
-                        ${isActive ? 'bg-brand-600/20 border border-brand-500/30' : 'border border-transparent'}`}>
-                      <div className="relative">
-                        <Avatar user={m.user ? { name: m.user.name, avatar: m.user.avatar } : null} size={7} />
-                        <div className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 ${isOnline ? 'online-dot' : 'offline-dot'}`}
-                          style={{ borderColor: 'var(--bg-secondary)' }} />
+                      className={`w-full text-left flex flex-col gap-2 p-2.5 rounded-xl transition-all bg-white/5 border 
+                        ${isActive ? 'border-brand-500/50 bg-brand-600/10' : 'border-white/5 hover:bg-white/10'}`}>
+                      <div className="flex items-center gap-2.5">
+                        <div className="relative">
+                          <Avatar user={m.user ? { name: m.user.name, avatar: m.user.avatar } : null} size={6} />
+                          <div className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border ${isOnline ? 'online-dot' : 'offline-dot'}`}
+                            style={{ borderColor: 'var(--bg-secondary)' }} />
+                        </div>
+                        <span className="text-xs font-semibold truncate flex-1" style={{ color: 'var(--text-primary)' }}>
+                          {m.userId === user?.id ? 'You' : m.user?.name}
+                        </span>
+                        <span className="text-xs font-bold text-brand-400">{prog}%</span>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs font-semibold truncate" style={{ color: isActive ? 'var(--brand-400)' : 'var(--text-primary)' }}>
-                            {m.userId === user?.id ? 'You' : m.user?.name}
-                          </span>
-                          <span className="text-xs flex-shrink-0" style={{ color: 'var(--text-muted)' }}>{prog}%</span>
-                        </div>
-                        <div className="progress-bar" style={{ height: '4px' }}>
-                          <div className="progress-fill" style={{ width: `${prog}%` }} />
-                        </div>
+                      <div className="progress-bar w-full mt-1" style={{ height: '3px' }}>
+                        <div className="progress-fill" style={{ width: `${prog}%` }} />
                       </div>
                     </button>
                   );
@@ -480,34 +478,42 @@ export default function DashboardPage() {
                 {/* Progress Banner & Statuses (Separate Sections) */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                   {/* My Status */}
-                  <div className="glass rounded-2xl p-4">
-                    <div className="flex items-center justify-between mb-3">
+                  <div className="glass rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between" style={{ minHeight: '120px' }}>
+                    <div className="flex items-center justify-between">
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>My Status</p>
-                        <p className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>{myCompleted} / {myTotal} tasks completed</p>
+                        <p className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-secondary)' }}>My Status</p>
+                        <p className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
+                          {myCompleted} <span className="text-sm font-normal" style={{ color: 'var(--text-secondary)' }}>/ {myTotal} tasks completed</span>
+                        </p>
                       </div>
-                      <p className="text-2xl font-bold text-brand-400">
-                        {myTotal ? Math.round((myCompleted / myTotal) * 100) : 0}%
-                      </p>
+                      <div className="flex items-center gap-1.5 relative z-10">
+                        <TrendingUp className="w-5 h-5 text-brand-400 opacity-60" />
+                        <span className="text-3xl font-extrabold" style={{ color: 'var(--text-primary)' }}>
+                          {myTotal ? Math.round((myCompleted / myTotal) * 100) : 0}%
+                        </span>
+                      </div>
                     </div>
-                    <div className="progress-bar" style={{ height: '6px' }}>
+                    <div className="progress-bar mt-4" style={{ height: '4px' }}>
                       <div className="progress-fill" style={{ width: `${myTotal ? (myCompleted / myTotal) * 100 : 0}%` }} />
                     </div>
                   </div>
 
                   {/* Friends' Status */}
-                  <div className="glass rounded-2xl p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>Friends' Status</p>
-                    <div className="space-y-2 max-h-16 overflow-y-auto pr-1">
+                  <div className="glass rounded-2xl p-5 flex flex-col justify-between" style={{ minHeight: '120px' }}>
+                    <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--text-secondary)' }}>Friends' Status</p>
+                    <div className="space-y-3 overflow-y-auto max-h-20">
                       {workspace.members.filter(m => m.userId !== user?.id).length === 0 ? (
                         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>No friends in this workspace yet</p>
                       ) : (
                         workspace.members.filter(m => m.userId !== user?.id).map(m => {
                           const prog = getMemberProgress(m.userId);
                           return (
-                            <div key={m.userId} className="flex items-center justify-between text-xs">
-                              <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{m.user?.name}</span>
-                              <span style={{ color: 'var(--text-muted)' }}>{prog}% complete</span>
+                            <div key={m.userId} className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <Avatar user={m.user ? { name: m.user.name, avatar: m.user.avatar } : null} size={6} />
+                                <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{m.user?.name}</span>
+                              </div>
+                              <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>{prog}% complete</span>
                             </div>
                           );
                         })
