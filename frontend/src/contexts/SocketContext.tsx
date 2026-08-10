@@ -31,7 +31,8 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
 
-    const newSocket = io('http://localhost:5001', { transports: ['websocket', 'polling'] });
+    const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5001';
+    const newSocket = io(BACKEND_URL, { transports: ['websocket', 'polling'] });
     socketRef.current = newSocket;
 
     newSocket.on('connect', () => {
