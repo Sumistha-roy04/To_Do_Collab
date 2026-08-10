@@ -252,12 +252,6 @@ export default function DashboardPage() {
                 <Avatar user={task.user} size={4} />
                 <span>{task.userId === user?.id ? 'Me' : task.user?.name || 'Someone'}</span>
               </div>
-              <span className={`text-xs px-2 py-0.5 rounded-full ${priorityClass(task.priority)}`}>
-                {task.priority}
-              </span>
-              <span className={`text-xs px-2 py-0.5 rounded-full ${catClass(task.category)}`}>
-                {task.category}
-              </span>
               {due && (
                 <span className={`text-xs flex items-center gap-1 ${due.cls}`}>
                   <Clock className="w-3 h-3" /> {due.label}
