@@ -95,7 +95,7 @@ export default function DashboardPage() {
   // Socket event listeners
   useEffect(() => {
     if (!socket) return;
-    const onTaskCreated = (task: Task) => setTasks(prev => [...prev, task]);
+    const onTaskCreated = (task: Task) => setTasks(prev => prev.some(t => t.id === task.id) ? prev : [...prev, task]);
     const onTaskUpdated = (task: Task) => setTasks(prev => prev.map(t => t.id === task.id ? task : t));
     const onTaskDeleted = ({ id }: { id: string }) => setTasks(prev => prev.filter(t => t.id !== id));
     const onTaskToggled = (task: Task) => setTasks(prev => prev.map(t => t.id === task.id ? task : t));
@@ -703,11 +703,11 @@ export default function DashboardPage() {
       {/* Modals */}
       {showAddTask && wsId && (
         <AddTaskModal workspaceId={wsId} token={token!} onClose={() => setShowAddTask(false)}
-          onCreated={(t) => { setTasks(p => [...p, t]); showToast('Task added!', 'success'); }} />
+          onCreated={() => { showToast('Task added!', 'success'); }} />
       )}
       {editingTask && (
         <EditTaskModal task={editingTask} token={token!} onClose={() => setEditingTask(null)}
-          onUpdated={(t) => { setTasks(p => p.map(x => x.id === t.id ? t : x)); showToast('Task updated!', 'success'); }} />
+          onUpdated={() => { showToast('Task updated!', 'success'); }} />
       )}
       {showSearch && (
         <SearchModal tasks={tasks} currentUserId={user?.id || ''} onClose={() => setShowSearch(false)} />
