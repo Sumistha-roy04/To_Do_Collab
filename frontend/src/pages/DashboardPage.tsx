@@ -235,6 +235,11 @@ export default function DashboardPage() {
               <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>{task.description}</p>
             )}
             <div className="flex flex-wrap items-center gap-1.5 mt-2">
+              {/* Task Owner Tag */}
+              <div className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-white/5 border border-white/10" style={{ color: 'var(--text-secondary)' }}>
+                <Avatar user={task.user} size={4} />
+                <span>{task.userId === user?.id ? 'Me' : task.user?.name || 'Someone'}</span>
+              </div>
               <span className={`text-xs px-2 py-0.5 rounded-full ${priorityClass(task.priority)}`}>
                 {task.priority}
               </span>
@@ -450,181 +455,122 @@ export default function DashboardPage() {
               />
             ) : (
               <>
-                {/* Progress banner */}
-                <div className="glass rounded-2xl p-4 mb-6">
-                  <div className="flex items-center justify-between mb-3">
-                    <div>
-                      <p className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>My Progress</p>
-                      <p className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>{myCompleted} / {myTotal} tasks</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-3xl font-bold" style={{ color: '#818cf8' }}>
+                {/* Progress Banner & Statuses (Separate Sections) */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                  {/* My Status */}
+                  <div className="glass rounded-2xl p-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>My Status</p>
+                        <p className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>{myCompleted} / {myTotal} tasks completed</p>
+                      </div>
+                      <p className="text-2xl font-bold text-brand-400">
                         {myTotal ? Math.round((myCompleted / myTotal) * 100) : 0}%
                       </p>
                     </div>
-                  </div>
-                  <div className="progress-bar">
-                    <div className="progress-fill" style={{ width: `${myTotal ? (myCompleted / myTotal) * 100 : 0}%` }} />
-                  </div>
-                </div>
-
-                {/* Stat cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
-                  {[
-                    { label: 'Total Tasks', value: totalTasks, icon: CheckSquare, color: '#818cf8' },
-                    { label: 'Completed', value: completedTasks, icon: CheckCircle2, color: '#22c55e' },
-                    { label: 'Pending', value: pendingTasks, icon: Circle, color: '#f59e0b' },
-                    { label: 'Members', value: workspace.members.length, icon: Users, color: '#3b82f6' },
-                  ].map(({ label, value, icon: Icon, color }) => (
-                    <div key={label} className="task-card flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-                        style={{ background: `${color}20` }}>
-                        <Icon className="w-5 h-5" style={{ color }} />
-                      </div>
-                      <div>
-                        <p className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>{value}</p>
-                        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{label}</p>
-                      </div>
+                    <div className="progress-bar" style={{ height: '6px' }}>
+                      <div className="progress-fill" style={{ width: `${myTotal ? (myCompleted / myTotal) * 100 : 0}%` }} />
                     </div>
-                  ))}
-                </div>
+                  </div>
 
-                {/* Filter chips */}
-                <div className="flex flex-wrap items-center gap-2 mb-6">
-                  <button onClick={() => setShowFilterBar(!showFilterBar)}
-                    className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border transition-all
-                      ${showFilterBar ? 'bg-brand-600/20 border-brand-500/40 text-brand-400' : 'border-white/10 text-gray-400 hover:border-white/20'}`}>
-                    <Filter className="w-3 h-3" /> Filters
-                  </button>
-                  {showFilterBar && (
-                    <>
-                      <select className="text-xs px-3 py-1.5 rounded-full border border-white/10 bg-transparent cursor-pointer"
-                        style={{ color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
-                        value={filterUser} onChange={e => setFilterUser(e.target.value)}>
-                        <option value="all">All members</option>
-                        {workspace.members.map(m => (
-                          <option key={m.userId} value={m.userId}>{m.userId === user?.id ? 'Me' : m.user?.name}</option>
-                        ))}
-                      </select>
-                      <select className="text-xs px-3 py-1.5 rounded-full border border-white/10 bg-transparent cursor-pointer"
-                        style={{ color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
-                        value={filterPriority} onChange={e => setFilterPriority(e.target.value)}>
-                        <option value="all">Any priority</option>
-                        <option value="high">High</option>
-                        <option value="medium">Medium</option>
-                        <option value="low">Low</option>
-                      </select>
-                      <select className="text-xs px-3 py-1.5 rounded-full border border-white/10 bg-transparent cursor-pointer"
-                        style={{ color: 'var(--text-secondary)', background: 'var(--bg-card)' }}
-                        value={filterCategory} onChange={e => setFilterCategory(e.target.value)}>
-                        <option value="all">Any category</option>
-                        {['study','work','personal','project','fitness','shopping','other'].map(c => (
-                          <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>
-                        ))}
-                      </select>
-                    </>
-                  )}
-                </div>
-
-                {/* MY TASKS */}
-                <section className="mb-8">
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-1 h-6 rounded-full bg-brand-500" />
-                      <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>My Tasks</h2>
-                      <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'var(--brand-light)', color: '#818cf8' }}>
-                        {myTasks.length}
-                      </span>
+                  {/* Friends' Status */}
+                  <div className="glass rounded-2xl p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>Friends' Status</p>
+                    <div className="space-y-2 max-h-16 overflow-y-auto pr-1">
+                      {workspace.members.filter(m => m.userId !== user?.id).length === 0 ? (
+                        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>No friends in this workspace yet</p>
+                      ) : (
+                        workspace.members.filter(m => m.userId !== user?.id).map(m => {
+                          const prog = getMemberProgress(m.userId);
+                          return (
+                            <div key={m.userId} className="flex items-center justify-between text-xs">
+                              <span className="font-medium" style={{ color: 'var(--text-primary)' }}>{m.user?.name}</span>
+                              <span style={{ color: 'var(--text-muted)' }}>{prog}% complete</span>
+                            </div>
+                          );
+                        })
+                      )}
                     </div>
+                  </div>
+                </div>
+
+                {/* Date-wise Unified Tasks Feed */}
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>Workspace tasks (Date-wise)</h2>
                     <button onClick={() => setShowAddTask(true)} className="btn-primary flex items-center gap-1.5 text-xs py-1.5 px-3">
                       <Plus className="w-3.5 h-3.5" /> Add Task
                     </button>
                   </div>
 
-                  {myTasks.length === 0 ? (
-                    <div className="flex flex-col items-center gap-2 py-10 rounded-2xl border border-dashed"
-                      style={{ borderColor: 'var(--border)' }}>
-                      <span className="text-3xl">✅</span>
-                      <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-                        {filter !== 'all' ? 'No tasks match this filter' : 'You have no tasks yet'}
-                      </p>
-                      <button onClick={() => setShowAddTask(true)} className="text-sm text-brand-400 hover:text-brand-300 transition-colors">
-                        + Add your first task
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      {myTasks.map(t => <TaskRow key={t.id} task={t} isOwn={true} />)}
-                    </div>
-                  )}
-                </section>
+                  {(() => {
+                    const filteredAllTasks = getFilteredTasks(tasks);
 
-                {/* FRIENDS' TASKS */}
-                {(filter === 'all' || filter === 'completed' || filter === 'pending' || filter === 'high') && (
-                  <section>
-                    <div className="flex items-center gap-2 mb-4">
-                      <div className="w-1 h-6 rounded-full bg-purple-500" />
-                      <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Friends' Tasks</h2>
-                    </div>
+                    const getTodayStr = () => {
+                      const tzOffset = (new Date()).getTimezoneOffset() * 60000;
+                      return (new Date(Date.now() - tzOffset)).toISOString().slice(0, 10);
+                    };
 
-                    {friendsByUser.filter(({ tasks: ft }) => ft.length > 0 || filter === 'all').length === 0 ? (
-                      <div className="flex flex-col items-center gap-2 py-10 rounded-2xl border border-dashed"
-                        style={{ borderColor: 'var(--border)' }}>
-                        <span className="text-3xl">👥</span>
-                        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>No friends' tasks to show</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-6">
-                        {friendsByUser.map(({ member, tasks: ft }) => {
-                          const allFriendTasks = tasks.filter(t => t.userId === member.userId);
-                          const doneCount = allFriendTasks.filter(t => t.completed).length;
-                          const isOnline = onlineUsers.has(member.userId);
-                          return (
-                            <div key={member.userId} className="glass rounded-2xl p-4">
-                              <div className="flex items-center justify-between mb-4">
-                                <div className="flex items-center gap-3">
-                                  <div className="relative">
-                                    <Avatar user={member.user ? { name: member.user.name, avatar: member.user.avatar } : null} size={9} />
-                                    <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 ${isOnline ? 'online-dot' : 'offline-dot'}`}
-                                      style={{ borderColor: 'var(--bg-card)' }} />
-                                  </div>
-                                  <div>
-                                    <p className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>{member.user?.name}</p>
-                                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                                      {doneCount}/{allFriendTasks.length} completed
-                                      {isOnline && <span className="ml-2 text-green-400">● Online</span>}
-                                    </p>
-                                  </div>
-                                </div>
-                                <div className="text-right">
-                                  <p className="text-lg font-bold" style={{ color: '#818cf8' }}>
-                                    {allFriendTasks.length ? Math.round((doneCount / allFriendTasks.length) * 100) : 0}%
-                                  </p>
-                                </div>
-                              </div>
+                    const getTomorrowStr = () => {
+                      const tzOffset = (new Date()).getTimezoneOffset() * 60000;
+                      return (new Date(Date.now() + 86400000 - tzOffset)).toISOString().slice(0, 10);
+                    };
 
-                              {/* Mini progress */}
-                              <div className="progress-bar mb-4">
-                                <div className="progress-fill"
-                                  style={{ width: `${allFriendTasks.length ? (doneCount / allFriendTasks.length) * 100 : 0}%` }} />
-                              </div>
+                    const todayStr = getTodayStr();
+                    const tomorrowStr = getTomorrowStr();
 
-                              {ft.length === 0 ? (
-                                <p className="text-sm text-center py-3" style={{ color: 'var(--text-muted)' }}>
-                                  No tasks matching filter
-                                </p>
-                              ) : (
-                                <div className="space-y-2">
-                                  {ft.map(t => <TaskRow key={t.id} task={t} isOwn={false} />)}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </section>
-                )}
+                    const groups = [
+                      {
+                        title: '🔴 Overdue',
+                        tasks: filteredAllTasks.filter(t => !t.completed && t.dueDate && t.dueDate < todayStr)
+                      },
+                      {
+                        title: '⚡ Today',
+                        tasks: filteredAllTasks.filter(t => t.dueDate === todayStr)
+                      },
+                      {
+                        title: '📅 Tomorrow',
+                        tasks: filteredAllTasks.filter(t => t.dueDate === tomorrowStr)
+                      },
+                      {
+                        title: '🚀 Upcoming',
+                        tasks: filteredAllTasks.filter(t => t.dueDate && t.dueDate > tomorrowStr)
+                      },
+                      {
+                        title: '⏳ Later / No Due Date',
+                        tasks: filteredAllTasks.filter(t => !t.dueDate)
+                      }
+                    ].filter(g => g.tasks.length > 0);
+
+                    if (filteredAllTasks.length === 0) {
+                      return (
+                        <div className="flex flex-col items-center gap-2 py-12 rounded-2xl border border-dashed"
+                          style={{ borderColor: 'var(--border)' }}>
+                          <span className="text-3xl">📝</span>
+                          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>No tasks found in this view</p>
+                          <button onClick={() => setShowAddTask(true)} className="text-sm text-brand-400 hover:text-brand-300 transition-colors">
+                            + Add a task
+                          </button>
+                        </div>
+                      );
+                    }
+
+                    return groups.map(g => (
+                      <section key={g.title} className="glass rounded-2xl p-4 border" style={{ borderColor: 'var(--border)' }}>
+                        <h3 className="text-sm font-bold mb-3 flex items-center justify-between" style={{ color: 'var(--text-primary)' }}>
+                          <span>{g.title}</span>
+                          <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-white/5" style={{ color: 'var(--text-muted)' }}>
+                            {g.tasks.length} tasks
+                          </span>
+                        </h3>
+                        <div className="space-y-2">
+                          {g.tasks.map(t => (
+                            <TaskRow key={t.id} task={t} isOwn={t.userId === user?.id} />
+                          ))}
+                        </div>
+                      </section>
+                    ));
+                  })()}
               </>
             )}
           </div>
