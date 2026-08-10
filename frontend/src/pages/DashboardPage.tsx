@@ -185,13 +185,22 @@ export default function DashboardPage() {
   const getDueLabel = (dueDate: string | null, completed: boolean) => {
     if (!dueDate) return null;
     if (completed) return { label: 'Done', cls: 'due-done' };
+    
+    // Parse dates strictly as local YYYY-MM-DD strings to avoid offset bugs
+    const tzOffset = (new Date()).getTimezoneOffset() * 60000;
+    const todayStr = (new Date(Date.now() - tzOffset)).toISOString().slice(0, 10);
+    const tomorrowStr = (new Date(Date.now() + 86400000 - tzOffset)).toISOString().slice(0, 10);
+
+    if (dueDate === todayStr) return { label: 'Today', cls: 'due-soon' };
+    if (dueDate === tomorrowStr) return { label: 'Tomorrow', cls: 'due-soon' };
+    
+    if (dueDate < todayStr) return { label: 'Overdue', cls: 'due-overdue' };
+    
+    // Fallback to numeric day calculation for future dates
     const d = new Date(dueDate);
     const now = new Date();
     const diffMs = d.getTime() - now.getTime();
     const diffDays = Math.ceil(diffMs / 86400000);
-    if (diffDays < 0) return { label: 'Overdue', cls: 'due-overdue' };
-    if (diffDays === 0) return { label: 'Today', cls: 'due-soon' };
-    if (diffDays === 1) return { label: 'Tomorrow', cls: 'due-soon' };
     return { label: `${diffDays}d`, cls: 'due-normal' };
   };
 
@@ -259,26 +268,21 @@ export default function DashboardPage() {
 
           {/* Actions (own tasks only) */}
           {isOwn && (
-            <div className="relative">
-              <button onClick={() => setMenuOpen(!menuOpen)}
-                className="p-1 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white/10"
-                style={{ color: 'var(--text-muted)' }}>
-                <MoreHorizontal className="w-4 h-4" />
+            <div className="flex items-center gap-1">
+              <button onClick={() => setEditingTask(task)}
+                className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white/10 text-gray-400 hover:text-white"
+                title="Edit task">
+                <Edit3 className="w-3.5 h-3.5" />
               </button>
-              {menuOpen && (
-                <div className="absolute right-0 top-full mt-1 z-20 glass-strong rounded-xl shadow-2xl py-1 min-w-36 animate-scale-in"
-                  onMouseLeave={() => setMenuOpen(false)}>
-                  <button onClick={() => { setEditingTask(task); setMenuOpen(false); }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-white/5 transition-colors"
-                    style={{ color: 'var(--text-secondary)' }}>
-                    <Edit3 className="w-3.5 h-3.5" /> Edit
-                  </button>
-                  <button onClick={() => { deleteTask(task.id); setMenuOpen(false); }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-sm hover:bg-red-500/10 transition-colors text-red-400">
-                    <Trash2 className="w-3.5 h-3.5" /> Delete
-                  </button>
-                </div>
-              )}
+              <button onClick={() => {
+                if (confirm('Delete this task?')) {
+                  deleteTask(task.id);
+                }
+              }}
+                className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-500/10 text-gray-400 hover:text-red-400"
+                title="Delete task">
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
         </div>
