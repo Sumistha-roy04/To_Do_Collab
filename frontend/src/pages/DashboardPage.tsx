@@ -9,7 +9,7 @@ import {
   Plus, Search, Bell, ChevronLeft, Settings, Users,
   Filter, CheckSquare, Clock, AlertTriangle, RefreshCw,
   Copy, UserMinus, Trash2, Edit3, X, LogOut, Hash,
-  TrendingUp, CheckCircle2, Circle, MoreHorizontal, Menu, History
+  TrendingUp, CheckCircle2, Circle, MoreHorizontal, Menu, History, Calendar
 } from 'lucide-react';
 import AddTaskModal from '../components/AddTaskModal';
 import EditTaskModal from '../components/EditTaskModal';
@@ -52,6 +52,7 @@ export default function DashboardPage() {
   const [filterUser, setFilterUser] = useState<string>('all');
   const [filterPriority, setFilterPriority] = useState<string>('all');
   const [filterCategory, setFilterCategory] = useState<string>('all');
+  const [selectedDate, setSelectedDate] = useState<string>('');
 
   const [showAddTask, setShowAddTask] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
@@ -151,6 +152,7 @@ export default function DashboardPage() {
       if (filterUser !== 'all' && t.userId !== filterUser) return false;
       if (filterPriority !== 'all' && t.priority !== filterPriority) return false;
       if (filterCategory !== 'all' && t.category !== filterCategory) return false;
+      if (selectedDate && t.dueDate !== selectedDate) return false; // Filter by calendar date
       return true;
     });
   };
@@ -403,8 +405,15 @@ export default function DashboardPage() {
                 {workspace.members.map(m => {
                   const prog = getMemberProgress(m.userId);
                   const isOnline = onlineUsers.has(m.userId);
+                  const isActive = filterUser === m.userId;
                   return (
-                    <div key={m.userId} className="flex items-center gap-2.5">
+                    <button key={m.userId} 
+                      onClick={() => {
+                        setFilterUser(prev => prev === m.userId ? 'all' : m.userId);
+                        if (filter === 'history') setFilter('all');
+                      }}
+                      className={`w-full text-left flex items-center gap-2.5 p-1.5 rounded-xl transition-all hover:bg-white/5 
+                        ${isActive ? 'bg-brand-600/20 border border-brand-500/30' : 'border border-transparent'}`}>
                       <div className="relative">
                         <Avatar user={m.user ? { name: m.user.name, avatar: m.user.avatar } : null} size={7} />
                         <div className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 ${isOnline ? 'online-dot' : 'offline-dot'}`}
@@ -412,7 +421,7 @@ export default function DashboardPage() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs font-medium truncate" style={{ color: 'var(--text-primary)' }}>
+                          <span className="text-xs font-semibold truncate" style={{ color: isActive ? 'var(--brand-400)' : 'var(--text-primary)' }}>
                             {m.userId === user?.id ? 'You' : m.user?.name}
                           </span>
                           <span className="text-xs flex-shrink-0" style={{ color: 'var(--text-muted)' }}>{prog}%</span>
@@ -421,7 +430,7 @@ export default function DashboardPage() {
                           <div className="progress-fill" style={{ width: `${prog}%` }} />
                         </div>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -496,11 +505,32 @@ export default function DashboardPage() {
 
                 {/* Date-wise Unified Tasks Feed */}
                 <div className="space-y-6">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>Workspace tasks (Date-wise)</h2>
-                    <button onClick={() => setShowAddTask(true)} className="btn-primary flex items-center gap-1.5 text-xs py-1.5 px-3">
-                      <Plus className="w-3.5 h-3.5" /> Add Task
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
+                        {selectedDate ? `Tasks for ${selectedDate}` : 'Workspace tasks (Date-wise)'}
+                      </h2>
+                      {selectedDate && (
+                        <button onClick={() => setSelectedDate('')} className="text-xs px-2 py-1 rounded bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-colors">
+                          Clear Date Filter
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border border-white/10" style={{ background: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
+                        <Calendar className="w-3.5 h-3.5" />
+                        <input 
+                          type="date" 
+                          value={selectedDate} 
+                          onChange={(e) => setSelectedDate(e.target.value)} 
+                          className="bg-transparent border-none outline-none text-xs cursor-pointer"
+                          style={{ color: 'var(--text-primary)' }}
+                        />
+                      </div>
+                      <button onClick={() => setShowAddTask(true)} className="btn-primary flex items-center gap-1.5 text-xs py-1.5 px-3">
+                        <Plus className="w-3.5 h-3.5" /> Add Task
+                      </button>
+                    </div>
                   </div>
 
                   {(() => {
