@@ -9,7 +9,7 @@ import {
   Plus, Search, Bell, ChevronLeft, Settings, Users,
   Filter, CheckSquare, Clock, AlertTriangle, RefreshCw,
   Copy, UserMinus, Trash2, Edit3, X, LogOut, Hash,
-  TrendingUp, CheckCircle2, Circle, MoreHorizontal, Menu, History, Calendar
+  TrendingUp, CheckCircle2, Circle, MoreHorizontal, Menu, History, Calendar, BarChart3
 } from 'lucide-react';
 import AddTaskModal from '../components/AddTaskModal';
 import EditTaskModal from '../components/EditTaskModal';
@@ -17,6 +17,7 @@ import SearchModal from '../components/SearchModal';
 import NotificationPanel from '../components/NotificationPanel';
 import WorkspaceSettingsModal from '../components/WorkspaceSettingsModal';
 import ActivityFeed from '../components/ActivityFeed';
+import AnalyticsFeed from '../components/AnalyticsFeed';
 
 export interface Task {
   id: string; workspaceId: string; userId: string;
@@ -36,7 +37,7 @@ export interface Workspace {
   members: Member[]; inviteCode: string; createdAt: string;
 }
 
-type FilterType = 'all' | 'my' | 'completed' | 'pending' | 'high' | 'history';
+type FilterType = 'all' | 'my' | 'completed' | 'pending' | 'high' | 'history' | 'analytics';
 
 export default function DashboardPage() {
   const { id: wsId } = useParams<{ id: string }>();
@@ -396,6 +397,12 @@ export default function DashboardPage() {
                 <History className="w-4 h-4" />
                 <span>History</span>
               </button>
+              {/* Analytics tab */}
+              <button onClick={() => { setFilter('analytics'); setSidebarOpen(false); }}
+                className={`sidebar-item w-full ${filter === 'analytics' ? 'active' : ''}`}>
+                <BarChart3 className="w-4 h-4" />
+                <span>Analytics</span>
+              </button>
             </div>
 
             {/* Members progress */}
@@ -460,6 +467,12 @@ export default function DashboardPage() {
                 workspaceId={wsId!}
                 token={token!}
                 socket={socket}
+                currentUserId={user?.id || ''}
+              />
+            ) : filter === 'analytics' ? (
+              <AnalyticsFeed
+                tasks={tasks}
+                members={workspace.members}
                 currentUserId={user?.id || ''}
               />
             ) : (
