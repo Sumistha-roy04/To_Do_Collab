@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useSocket } from '../contexts/SocketContext';
 import { API_BASE } from '../config';
+import { getDueLabel, groupByDueDate } from '../utils/dates';
 import {
   Plus, Search, Bell, ChevronLeft, Settings, Users,
   Filter, CheckSquare, Clock, AlertTriangle, RefreshCw,
@@ -182,28 +183,6 @@ export default function DashboardPage() {
     return Math.round((memberTasks.filter(t => t.completed).length / memberTasks.length) * 100);
   };
 
-  const getDueLabel = (dueDate: string | null, completed: boolean) => {
-    if (!dueDate) return null;
-    if (completed) return { label: 'Done', cls: 'due-done' };
-    
-    // Parse dates strictly as local YYYY-MM-DD strings to avoid offset bugs
-    const tzOffset = (new Date()).getTimezoneOffset() * 60000;
-    const todayStr = (new Date(Date.now() - tzOffset)).toISOString().slice(0, 10);
-    const tomorrowStr = (new Date(Date.now() + 86400000 - tzOffset)).toISOString().slice(0, 10);
-
-    if (dueDate === todayStr) return { label: 'Today', cls: 'due-soon' };
-    if (dueDate === tomorrowStr) return { label: 'Tomorrow', cls: 'due-soon' };
-    
-    if (dueDate < todayStr) return { label: 'Overdue', cls: 'due-overdue' };
-    
-    // Fallback to numeric day calculation for future dates
-    const d = new Date(dueDate);
-    const now = new Date();
-    const diffMs = d.getTime() - now.getTime();
-    const diffDays = Math.ceil(diffMs / 86400000);
-    return { label: `${diffDays}d`, cls: 'due-normal' };
-  };
-
   const priorityClass = (p: string) =>
     p === 'high' ? 'priority-high' : p === 'medium' ? 'priority-medium' : 'priority-low';
 
@@ -362,9 +341,9 @@ export default function DashboardPage() {
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* Sidebar */}
-        <aside className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} sm:translate-x-0 fixed sm:relative z-20 sm:z-auto
+        <aside className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} sm:translate-x-0 fixed sm:relative top-14 sm:top-0 z-20 sm:z-auto
           w-64 flex-shrink-0 border-r flex flex-col transition-transform duration-300`}
-          style={{ background: 'var(--bg-secondary)', borderColor: 'var(--border)', height: 'calc(100vh - 56px)', top: '56px' }}>
+          style={{ background: 'var(--bg-secondary)', borderColor: 'var(--border)', height: 'calc(100vh - 56px)' }}>
           <div className="p-4 flex-1 overflow-y-auto">
             {/* Filter tabs */}
             <div className="mb-6">
@@ -553,41 +532,7 @@ export default function DashboardPage() {
                   {(() => {
                     const filteredAllTasks = getFilteredTasks(tasks);
 
-                    const getTodayStr = () => {
-                      const tzOffset = (new Date()).getTimezoneOffset() * 60000;
-                      return (new Date(Date.now() - tzOffset)).toISOString().slice(0, 10);
-                    };
-
-                    const getTomorrowStr = () => {
-                      const tzOffset = (new Date()).getTimezoneOffset() * 60000;
-                      return (new Date(Date.now() + 86400000 - tzOffset)).toISOString().slice(0, 10);
-                    };
-
-                    const todayStr = getTodayStr();
-                    const tomorrowStr = getTomorrowStr();
-
-                    const groups = [
-                      {
-                        title: '🔴 Overdue',
-                        tasks: filteredAllTasks.filter(t => !t.completed && t.dueDate && t.dueDate < todayStr)
-                      },
-                      {
-                        title: '⚡ Today',
-                        tasks: filteredAllTasks.filter(t => t.dueDate === todayStr)
-                      },
-                      {
-                        title: '📅 Tomorrow',
-                        tasks: filteredAllTasks.filter(t => t.dueDate === tomorrowStr)
-                      },
-                      {
-                        title: '🚀 Upcoming',
-                        tasks: filteredAllTasks.filter(t => t.dueDate && t.dueDate > tomorrowStr)
-                      },
-                      {
-                        title: '⏳ Later / No Due Date',
-                        tasks: filteredAllTasks.filter(t => !t.dueDate)
-                      }
-                    ].filter(g => g.tasks.length > 0);
+                    const groups = groupByDueDate(filteredAllTasks);
 
                     if (filteredAllTasks.length === 0) {
                       return (
@@ -607,7 +552,7 @@ export default function DashboardPage() {
                         <h3 className="text-sm font-bold mb-3 flex items-center justify-between" style={{ color: 'var(--text-primary)' }}>
                           <span>{g.title}</span>
                           <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-white/5" style={{ color: 'var(--text-muted)' }}>
-                            {g.tasks.length} tasks
+                            {g.tasks.length} {g.tasks.length === 1 ? 'task' : 'tasks'}
                           </span>
                         </h3>
                         <div className="space-y-2">
