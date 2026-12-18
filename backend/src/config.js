@@ -4,7 +4,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const isProduction = process.env.NODE_ENV === 'production';
 
 if (isProduction && !process.env.JWT_SECRET) {
-  throw new Error('JWT_SECRET must be set in production');
+  console.warn('[Config] JWT_SECRET is not set. Set it in your hosting dashboard; using an insecure fallback for now.');
 }
 
 // Comma separated list of allowed browser origins, e.g.

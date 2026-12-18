@@ -73,7 +73,7 @@ frontend/
 - **Authorization in one place.** `getMemberWorkspace` and `getOwnedWorkspace` guard every route, and the tests check that non-members get `403` on every read and write.
 - **No N+1 queries.** Lists of tasks or members load their users with one `$in` query instead of one query per row.
 - **Safe failures.** Async errors go to one error handler, so a bad request returns a clean `4xx`/`500` instead of crashing the process. Inputs (priority, dates, avatar images) are validated.
-- **Security basics.** Login tokens expire, `JWT_SECRET` is required in production, login and signup are rate limited, and CORS can be locked to your frontend with `CLIENT_ORIGINS`.
+- **Security basics.** Login tokens expire, the server warns if `JWT_SECRET` is missing in production, login and signup are rate limited, and CORS can be locked to your frontend with `CLIENT_ORIGINS`.
 - **Time zones.** Due dates are plain `YYYY-MM-DD` strings compared in local time, so a task due "today" is never shown as overdue late in the evening.
 
 ## Run it locally
@@ -101,7 +101,7 @@ npm run dev
 | Where | Variable | Purpose |
 | --- | --- | --- |
 | backend | `MONGO_URI` | MongoDB connection string |
-| backend | `JWT_SECRET` | Secret for signing login tokens (required in production) |
+| backend | `JWT_SECRET` | Secret for signing login tokens (always set in production) |
 | backend | `JWT_EXPIRES_IN` | Token lifetime, default `7d` |
 | backend | `CLIENT_ORIGINS` | Comma-separated allowed frontend URLs. Empty allows all |
 | frontend | `VITE_BACKEND_URL` | Backend URL in production, e.g. `https://your-api.onrender.com` |
