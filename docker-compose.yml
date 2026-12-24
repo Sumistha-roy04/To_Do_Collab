@@ -1,0 +1,42 @@
+# One command to run everything locally:  docker compose up --build
+# Then open http://localhost:8080
+# Two API replicas share live updates through Redis:  docker compose up --build --scale api=2
+services:
+  mongo:
+    image: mongo:7
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 })"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    environment:
+      MONGO_URI: mongodb://mongo:27017/todo-collab
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-local-docker-secret-change-me}
+      CLIENT_ORIGINS: http://localhost:8080
+      NODE_ENV: production
+      # The browser talks to nginx on plain http, same origin, so use a non-Secure Lax cookie.
+      COOKIE_SAMESITE: lax
+      COOKIE_SECURE: "false"
+      LOG_LEVEL: info
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build: { context: ., dockerfile: frontend/Dockerfile }
+    ports: ["8080:80"]
+    depends_on: [api]
+
+volumes:
+  mongo-data:
