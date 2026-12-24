@@ -1,18 +1,6 @@
 import React, { useState } from 'react';
 import { BarChart3, TrendingUp, Calendar, CheckSquare, Trophy, Star } from 'lucide-react';
-import type { Task } from '../pages/DashboardPage';
-
-interface Member {
-  userId: string;
-  role: string;
-  joinedAt: string;
-  user?: {
-    id: string;
-    name: string;
-    avatar: string | null;
-    email: string;
-  };
-}
+import type { Member, Task } from '@shared/types';
 
 interface Props {
   tasks: Task[];

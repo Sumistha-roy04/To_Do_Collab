@@ -1,22 +1,17 @@
 import { useState } from 'react';
-import axios from 'axios';
 import { X, Loader2, Calendar } from 'lucide-react';
-import type { Task } from '../pages/DashboardPage';
-import { API_BASE } from '../config';
+import type { Task } from '@shared/types';
+import { api, apiError } from '../lib/api';
+import { toLocalDateString } from '../utils/dates';
 
 interface Props {
   workspaceId: string;
-  token: string;
   onClose: () => void;
   onCreated: (task: Task) => void;
 }
 
-export default function AddTaskModal({ workspaceId, token, onClose, onCreated }: Props) {
-  const getTodayString = () => {
-    const tzOffset = (new Date()).getTimezoneOffset() * 60000; // offset in milliseconds
-    const localISOTime = (new Date(Date.now() - tzOffset)).toISOString().slice(0, 10);
-    return localISOTime;
-  };
+export default function AddTaskModal({ workspaceId, onClose, onCreated }: Props) {
+  const getTodayString = () => toLocalDateString(new Date());
 
   const [form, setForm] = useState({
     title: '',
@@ -34,18 +29,18 @@ export default function AddTaskModal({ workspaceId, token, onClose, onCreated }:
     const finalDueDate = form.dueDate || getTodayString();
 
     try {
-      const res = await axios.post(`${API_BASE}/tasks`, {
+      const res = await api.post<Task>('/tasks', {
         title: form.title,
         description: form.description,
         priority: 'medium',
         category: 'other',
         workspaceId,
         dueDate: finalDueDate
-      }, { headers: { Authorization: `Bearer ${token}` } });
+      });
       onCreated(res.data);
       onClose();
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Failed to create task');
+    } catch (err) {
+      setError(apiError(err, 'Failed to create task'));
     } finally { setLoading(false); }
   };
 

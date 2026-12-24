@@ -1,22 +1,17 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
 import { X, Bell, Check, CheckCheck } from 'lucide-react';
-import { API_BASE } from '../config';
+import type { AppNotification as Notification } from '@shared/types';
+import { api } from '../lib/api';
 
-interface Notification {
-  id: string; type: string; message: string; read: boolean; createdAt: string;
-}
+interface Props { onClose: () => void; }
 
-interface Props { token: string; onClose: () => void; }
-
-export default function NotificationPanel({ token, onClose }: Props) {
+export default function NotificationPanel({ onClose }: Props) {
   const [notifs, setNotifs] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const api = axios.create({ baseURL: API_BASE, headers: { Authorization: `Bearer ${token}` } });
 
   useEffect(() => {
-    api.get('/notifications').then(r => setNotifs(r.data)).finally(() => setLoading(false));
+    api.get<Notification[]>('/notifications').then(r => setNotifs(r.data)).catch(() => undefined).finally(() => setLoading(false));
   }, []);
 
   const markRead = async (id: string) => {

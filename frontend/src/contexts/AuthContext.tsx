@@ -1,23 +1,15 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import axios from 'axios';
-import { API_BASE } from '../config';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import type { AuthResponse, PublicUser } from '@shared/types';
+import { api, logoutRequest, refreshSession, setAccessToken, setSessionExpiredHandler } from '../lib/api';
 
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-  avatar: string | null;
-  bio: string;
-  createdAt: string;
-}
+export type User = PublicUser;
 
 interface AuthContextType {
   user: User | null;
-  token: string | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   updateProfile: (data: Partial<Pick<User, 'name' | 'bio' | 'avatar'>>) => Promise<void>;
 }
 
@@ -29,57 +21,42 @@ export const useAuth = () => {
   return ctx;
 };
 
-const API = axios.create({ baseURL: API_BASE });
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(localStorage.getItem('token'));
   const [loading, setLoading] = useState(true);
 
+  // On page load, restore the session from the refresh cookie (if any).
   useEffect(() => {
-    if (token) {
-      API.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-      API.get('/auth/me')
-        .then(res => setUser(res.data))
-        .catch(() => { setToken(null); localStorage.removeItem('token'); })
-        .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
-    }
-  }, [token]);
+    localStorage.removeItem('token'); // tokens used to live here; clean up old installs
+    refreshSession().then((session) => setUser(session?.user ?? null)).finally(() => setLoading(false));
+    setSessionExpiredHandler(() => setUser(null));
+    return () => setSessionExpiredHandler(null);
+  }, []);
+
+  const startSession = (data: AuthResponse) => {
+    setAccessToken(data.accessToken);
+    setUser(data.user);
+  };
 
   const login = async (email: string, password: string) => {
-    const res = await API.post('/auth/login', { email, password });
-    const { token: t, user: u } = res.data;
-    localStorage.setItem('token', t);
-    API.defaults.headers.common['Authorization'] = `Bearer ${t}`;
-    setToken(t);
-    setUser(u);
+    startSession((await api.post<AuthResponse>('/auth/login', { email, password })).data);
   };
 
   const register = async (name: string, email: string, password: string) => {
-    const res = await API.post('/auth/register', { name, email, password });
-    const { token: t, user: u } = res.data;
-    localStorage.setItem('token', t);
-    API.defaults.headers.common['Authorization'] = `Bearer ${t}`;
-    setToken(t);
-    setUser(u);
+    startSession((await api.post<AuthResponse>('/auth/register', { name, email, password })).data);
   };
 
-  const logout = useCallback(() => {
-    localStorage.removeItem('token');
-    delete API.defaults.headers.common['Authorization'];
-    setToken(null);
+  const logout = useCallback(async () => {
+    await logoutRequest().catch(() => undefined);
     setUser(null);
   }, []);
 
   const updateProfile = async (data: Partial<Pick<User, 'name' | 'bio' | 'avatar'>>) => {
-    const res = await API.put('/auth/profile', data);
-    setUser(res.data);
+    setUser((await api.put<User>('/auth/profile', data)).data);
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   );

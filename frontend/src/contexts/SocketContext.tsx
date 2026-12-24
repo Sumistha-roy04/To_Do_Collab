@@ -1,10 +1,14 @@
-import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
-import { io, Socket } from 'socket.io-client';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { io, type Socket } from 'socket.io-client';
+import type { ClientToServerEvents, ServerToClientEvents } from '@shared/types';
 import { useAuth } from './AuthContext';
 import { BACKEND_URL } from '../config';
+import { getAccessToken, refreshSession } from '../lib/api';
+
+export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 interface SocketContextType {
-  socket: Socket | null;
+  socket: AppSocket | null;
   onlineUsers: Set<string>;
   joinWorkspace: (wsId: string) => void;
   leaveWorkspace: (wsId: string) => void;
@@ -19,55 +23,60 @@ export const useSocket = () => {
 };
 
 export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { token } = useAuth();
-  const socketRef = useRef<Socket | null>(null);
-  const [socket, setSocket] = useState<Socket | null>(null);
+  const { user } = useAuth();
+  const socketRef = useRef<AppSocket | null>(null);
+  const joinedRooms = useRef(new Set<string>());
+  const [socket, setSocket] = useState<AppSocket | null>(null);
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
+  const userId = user?.id;
 
   useEffect(() => {
-    if (!token) {
-      socketRef.current?.disconnect();
-      socketRef.current = null;
-      setSocket(null);
-      return;
-    }
+    if (!userId) return undefined;
 
-    const socketUrl = BACKEND_URL || 'http://localhost:5001';
-    const newSocket = io(socketUrl, { transports: ['websocket', 'polling'] });
-    socketRef.current = newSocket;
+    // `auth` is a function so every (re)connect sends the current access token.
+    const s: AppSocket = io(BACKEND_URL || window.location.origin, {
+      transports: ['websocket', 'polling'],
+      auth: (cb) => cb({ token: getAccessToken() }),
+    });
+    socketRef.current = s;
 
-    newSocket.on('connect', () => {
-      newSocket.emit('authenticate', token);
-      setSocket(newSocket);
+    s.on('connect', () => {
+      setSocket(s);
+      // Rejoin rooms after a reconnect (server restart, network drop, token refresh).
+      joinedRooms.current.forEach((id) => s.emit('join-workspace', id));
     });
 
-    newSocket.on('presence-update', ({ userId, online }: { userId: string; online: boolean }) => {
-      setOnlineUsers(prev => {
+    s.on('connect_error', async (err) => {
+      if (err.message !== 'unauthorized') return; // network errors: socket.io retries on its own
+      if (await refreshSession()) s.connect();
+    });
+
+    s.on('presence-update', ({ userId: uid, online }) => {
+      setOnlineUsers((prev) => {
         const next = new Set(prev);
-        if (online) next.add(userId); else next.delete(userId);
+        if (online) next.add(uid); else next.delete(uid);
         return next;
       });
     });
 
-    newSocket.on('workspace-presence', ({ onlineUsers: uids }: { workspaceId: string; onlineUsers: string[] }) => {
-      setOnlineUsers(prev => {
-        const next = new Set(prev);
-        uids.forEach(uid => next.add(uid));
-        return next;
-      });
+    s.on('workspace-presence', ({ onlineUsers: uids }) => {
+      setOnlineUsers((prev) => new Set([...prev, ...uids]));
     });
 
     return () => {
-      newSocket.disconnect();
+      s.disconnect();
+      socketRef.current = null;
       setSocket(null);
     };
-  }, [token]);
+  }, [userId]);
 
   const joinWorkspace = useCallback((wsId: string) => {
+    joinedRooms.current.add(wsId);
     socketRef.current?.emit('join-workspace', wsId);
   }, []);
 
   const leaveWorkspace = useCallback((wsId: string) => {
+    joinedRooms.current.delete(wsId);
     socketRef.current?.emit('leave-workspace', wsId);
   }, []);
 

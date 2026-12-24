@@ -1,26 +1,23 @@
 import { useState } from 'react';
-import axios from 'axios';
 import { X, Loader2, RefreshCw, Trash2, Copy, Check } from 'lucide-react';
-import type { Workspace } from '../pages/DashboardPage';
+import type { Workspace } from '@shared/types';
 import { useToast } from '../contexts/ToastContext';
-import { API_BASE } from '../config';
+import { api } from '../lib/api';
 
 interface Props {
   workspace: Workspace;
-  token: string;
   onClose: () => void;
   onUpdated: (ws: Workspace) => void;
   onDeleted: () => void;
 }
 
-export default function WorkspaceSettingsModal({ workspace, token, onClose, onUpdated, onDeleted }: Props) {
+export default function WorkspaceSettingsModal({ workspace, onClose, onUpdated, onDeleted }: Props) {
   const { showToast } = useToast();
   const [form, setForm] = useState({ name: workspace.name, description: workspace.description });
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [tab, setTab] = useState<'general' | 'danger'>('general');
 
-  const api = axios.create({ baseURL: API_BASE, headers: { Authorization: `Bearer ${token}` } });
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();

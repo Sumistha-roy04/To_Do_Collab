@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, Search } from 'lucide-react';
-import type { Task } from '../pages/DashboardPage';
+import type { Task } from '@shared/types';
 import { Clock } from 'lucide-react';
 
 interface Props {

@@ -1,20 +1,18 @@
 import { useState } from 'react';
-import axios from 'axios';
 import { X, Loader2, Calendar } from 'lucide-react';
-import type { Task } from '../pages/DashboardPage';
-import { API_BASE } from '../config';
+import type { Task } from '@shared/types';
+import { api, apiError } from '../lib/api';
 
 const PRIORITIES = ['low', 'medium', 'high'] as const;
 const CATEGORIES = ['study', 'work', 'personal', 'project', 'fitness', 'shopping', 'other'] as const;
 
 interface Props {
   task: Task;
-  token: string;
   onClose: () => void;
   onUpdated: (task: Task) => void;
 }
 
-export default function EditTaskModal({ task, token, onClose, onUpdated }: Props) {
+export default function EditTaskModal({ task, onClose, onUpdated }: Props) {
   const [form, setForm] = useState({
     title: task.title, description: task.description,
     priority: task.priority, category: task.category,
@@ -28,13 +26,11 @@ export default function EditTaskModal({ task, token, onClose, onUpdated }: Props
     if (!form.title.trim()) { setError('Title is required'); return; }
     setLoading(true);
     try {
-      const res = await axios.put(`${API_BASE}/tasks/${task.id}`, {
-        ...form, dueDate: form.dueDate || null
-      }, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await api.put<Task>(`/tasks/${task.id}`, { ...form, dueDate: form.dueDate || null });
       onUpdated(res.data);
       onClose();
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Failed to update');
+    } catch (err) {
+      setError(apiError(err, 'Failed to update'));
     } finally { setLoading(false); }
   };
 

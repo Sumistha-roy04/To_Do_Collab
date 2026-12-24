@@ -1,21 +1,17 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { API_BASE } from '../config';
+import { api } from '../lib/api';
 import {
   Plus, Users, Hash, LogOut, ChevronRight, Loader2,
   Globe, Lock, Settings, X, CheckSquare, UserCircle
 } from 'lucide-react';
 
-interface Workspace {
-  id: string; name: string; description: string;
-  owner: string; members: any[]; inviteCode: string; createdAt: string;
-}
+import type { Workspace } from '@shared/types';
 
 export default function WorkspacesPage() {
-  const { user, token, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -28,7 +24,6 @@ export default function WorkspacesPage() {
   const [joinCode, setJoinCode] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
-  const api = axios.create({ baseURL: API_BASE, headers: { Authorization: `Bearer ${token}` } });
 
   const fetchWorkspaces = async () => {
     try {

@@ -1,30 +1,17 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import axios from 'axios';
-import { Socket } from 'socket.io-client';
-import { API_BASE } from '../config';
+import type { ActivityEntry } from '@shared/types';
+import type { AppSocket } from '../contexts/SocketContext';
+import { api } from '../lib/api';
 import {
   Plus, Edit3, CheckCircle2, Circle, Trash2,
   RefreshCw, History, ChevronDown
 } from 'lucide-react';
 
-export interface ActivityEntry {
-  id: string;
-  workspaceId: string;
-  userId: string;
-  actorName: string;
-  actorAvatar: string | null;
-  action: 'created' | 'updated' | 'completed' | 'uncompleted' | 'deleted';
-  taskId: string;
-  taskTitle: string;
-  taskPriority: string;
-  taskCategory: string;
-  createdAt: string;
-}
+export type { ActivityEntry };
 
 interface Props {
   workspaceId: string;
-  token: string;
-  socket: Socket | null;
+  socket: AppSocket | null;
   currentUserId: string;
 }
 
@@ -76,22 +63,18 @@ function Avatar({ name, avatar, size = 8 }: { name: string; avatar: string | nul
   );
 }
 
-export default function ActivityFeed({ workspaceId, token, socket, currentUserId }: Props) {
+export default function ActivityFeed({ workspaceId, socket, currentUserId }: Props) {
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 20;
 
-  const api = useCallback(() => axios.create({
-    baseURL: API_BASE,
-    headers: { Authorization: `Bearer ${token}` }
-  }), [token]);
 
   const fetchActivity = useCallback(async (showRefresh = false) => {
     if (showRefresh) setRefreshing(true);
     try {
-      const res = await api().get(`/activity/${workspaceId}`);
+      const res = await api.get<ActivityEntry[]>(`/activity/${workspaceId}`);
       setEntries(res.data);
     } catch {
       // silently fail
@@ -99,7 +82,7 @@ export default function ActivityFeed({ workspaceId, token, socket, currentUserId
       setLoading(false);
       setRefreshing(false);
     }
-  }, [workspaceId, api]);
+  }, [workspaceId]);
 
   useEffect(() => {
     fetchActivity();
