@@ -1,15 +1,18 @@
-const { describe, it, before, after } = require('node:test');
-const assert = require('node:assert/strict');
-const { setup, teardown, registerUser } = require('./helpers');
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Express } from 'express';
+import type request from 'supertest';
+import { setup, teardown, registerUser, type TestUser, type makeRecorder } from './helpers';
 
 describe('tasks', () => {
-  let api; let realtime; let me; let friend; let stranger; let ws; let task;
+  let app: Express; let api: ReturnType<typeof request>; let realtime: ReturnType<typeof makeRecorder>;
+  let me: TestUser; let friend: TestUser; let stranger: TestUser; let ws: any; let task: any;
 
   before(async () => {
-    ({ api, realtime } = await setup());
-    me = await registerUser(api, 'Me');
-    friend = await registerUser(api, 'Friend');
-    stranger = await registerUser(api, 'Stranger');
+    ({ app, api, recorder: realtime } = await setup());
+    me = await registerUser(app, 'Me');
+    friend = await registerUser(app, 'Friend');
+    stranger = await registerUser(app, 'Stranger');
     ws = (await api.post('/api/workspaces').set(me.auth).send({ name: 'Flat chores' })).body;
     await api.post('/api/workspaces/join').set(friend.auth).send({ inviteCode: ws.inviteCode }).expect(200);
   });
@@ -25,7 +28,7 @@ describe('tasks', () => {
     assert.equal(task.priority, 'medium');
     assert.equal(task.completed, false);
     assert.equal(task.user.id, me.user.id);
-    assert.deepEqual(realtime.events.map((e) => e.event), ['task-created', 'task-history-update']);
+    assert.deepEqual(realtime.events.map((e: any) => e.event), ['task-created', 'task-history-update']);
   });
 
   it('validates task fields', async () => {
@@ -37,7 +40,6 @@ describe('tasks', () => {
       { title: 'no workspace' },
     ];
     for (const body of bad) {
-      // eslint-disable-next-line no-await-in-loop
       await api.post('/api/tasks').set(me.auth).send(body).expect(400);
     }
   });
@@ -69,7 +71,7 @@ describe('tasks', () => {
     assert.equal(undone.body.completed, false);
 
     const log = await api.get(`/api/activity/${ws.id}`).set(friend.auth).expect(200);
-    assert.deepEqual(log.body.map((a) => a.action).sort(), ['completed', 'created', 'uncompleted', 'updated']);
+    assert.deepEqual(log.body.map((a: any) => a.action).sort(), ['completed', 'created', 'uncompleted', 'updated']);
     await api.get(`/api/activity/${ws.id}`).set(stranger.auth).expect(403);
   });
 
@@ -82,11 +84,11 @@ describe('tasks', () => {
 });
 
 describe('notifications and misc', () => {
-  let api; let owner; let friend;
+  let app: Express; let api: ReturnType<typeof request>; let owner: TestUser; let friend: TestUser;
   before(async () => {
-    ({ api } = await setup());
-    owner = await registerUser(api, 'Owner');
-    friend = await registerUser(api, 'Friend');
+    ({ app, api } = await setup());
+    owner = await registerUser(app, 'Owner');
+    friend = await registerUser(app, 'Friend');
     const ws = (await api.post('/api/workspaces').set(owner.auth).send({ name: 'Team' })).body;
     await api.post('/api/workspaces/join').set(friend.auth).send({ inviteCode: ws.inviteCode });
   });

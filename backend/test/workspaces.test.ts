@@ -1,15 +1,18 @@
-const { describe, it, before, after } = require('node:test');
-const assert = require('node:assert/strict');
-const { setup, teardown, registerUser } = require('./helpers');
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Express } from 'express';
+import type request from 'supertest';
+import { setup, teardown, registerUser, type TestUser, type makeRecorder } from './helpers';
 
 describe('workspaces', () => {
-  let api; let realtime; let owner; let friend; let stranger; let ws;
+  let app: Express; let api: ReturnType<typeof request>; let realtime: ReturnType<typeof makeRecorder>;
+  let owner: TestUser; let friend: TestUser; let stranger: TestUser; let ws: any;
 
   before(async () => {
-    ({ api, realtime } = await setup());
-    owner = await registerUser(api, 'Owner');
-    friend = await registerUser(api, 'Friend');
-    stranger = await registerUser(api, 'Stranger');
+    ({ app, api, recorder: realtime } = await setup());
+    owner = await registerUser(app, 'Owner');
+    friend = await registerUser(app, 'Friend');
+    stranger = await registerUser(app, 'Stranger');
   });
   after(teardown);
 
@@ -32,8 +35,8 @@ describe('workspaces', () => {
     const res = await api.post('/api/workspaces/join').set(friend.auth)
       .send({ inviteCode: ws.inviteCode.toLowerCase() }).expect(200);
     assert.equal(res.body.members.length, 2);
-    assert.ok(realtime.events.some((e) => e.event === 'member-joined' && e.to === `workspace:${ws.id}`));
-    assert.ok(realtime.events.some((e) => e.event === 'notification' && e.to === `user:${owner.user.id}`));
+    assert.ok(realtime.events.some((e: any) => e.event === 'member-joined' && e.to === `workspace:${ws.id}`));
+    assert.ok(realtime.events.some((e: any) => e.event === 'notification' && e.to === `user:${owner.user.id}`));
 
     await api.post('/api/workspaces/join').set(friend.auth).send({ inviteCode: ws.inviteCode }).expect(400);
     await api.post('/api/workspaces/join').set(friend.auth).send({ inviteCode: 'NOPE-0000' }).expect(404);
@@ -41,7 +44,7 @@ describe('workspaces', () => {
 
   it('lists only workspaces the user belongs to', async () => {
     const mine = await api.get('/api/workspaces').set(friend.auth).expect(200);
-    assert.deepEqual(mine.body.map((w) => w.id), [ws.id]);
+    assert.deepEqual(mine.body.map((w: any) => w.id), [ws.id]);
     const theirs = await api.get('/api/workspaces').set(stranger.auth).expect(200);
     assert.equal(theirs.body.length, 0);
   });
@@ -68,10 +71,10 @@ describe('workspaces', () => {
     await api.delete(`/api/workspaces/${ws.id}/members/${stranger.user.id}`).set(owner.auth).expect(404);
     await api.delete(`/api/workspaces/${ws.id}/members/${friend.user.id}`).set(owner.auth).expect(200);
 
-    assert.ok(realtime.events.some((e) => e.event === 'kicked' && e.to === `user:${friend.user.id}`));
+    assert.ok(realtime.events.some((e: any) => e.event === 'kicked' && e.to === `user:${friend.user.id}`));
     await api.get(`/api/workspaces/${ws.id}`).set(friend.auth).expect(403);
     const notifs = await api.get('/api/notifications').set(friend.auth).expect(200);
-    assert.ok(notifs.body.some((n) => n.type === 'member_removed'));
+    assert.ok(notifs.body.some((n: any) => n.type === 'member_removed'));
   });
 
   it('deletes a workspace with its tasks and activity (owner only)', async () => {
