@@ -1,17 +1,17 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { useCallback, useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { CheckSquare } from 'lucide-react';
+import type { Task } from '@shared/types';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { useSocket } from '../contexts/SocketContext';
-import { API_BASE } from '../config';
-import { getDueLabel, groupByDueDate } from '../utils/dates';
-import {
-  Plus, Search, Bell, ChevronLeft, Settings, Users,
-  Filter, CheckSquare, Clock, AlertTriangle, RefreshCw,
-  Copy, UserMinus, Trash2, Edit3, X, LogOut, Hash,
-  TrendingUp, CheckCircle2, Circle, MoreHorizontal, Menu, History, Calendar, BarChart3
-} from 'lucide-react';
+import { useWorkspace } from '../hooks/useWorkspace';
+import { countTasks, defaultFilters, filterTasks, greetingFor, memberProgress, type ViewFilter } from '../utils/tasks';
+import DashboardNav from '../components/dashboard/DashboardNav';
+import Sidebar from '../components/dashboard/Sidebar';
+import StatusCards from '../components/dashboard/StatusCards';
+import TaskBoard from '../components/dashboard/TaskBoard';
+import MembersPanel from '../components/dashboard/MembersPanel';
 import AddTaskModal from '../components/AddTaskModal';
 import EditTaskModal from '../components/EditTaskModal';
 import SearchModal from '../components/SearchModal';
@@ -20,644 +20,138 @@ import WorkspaceSettingsModal from '../components/WorkspaceSettingsModal';
 import ActivityFeed from '../components/ActivityFeed';
 import AnalyticsFeed from '../components/AnalyticsFeed';
 
-export interface Task {
-  id: string; workspaceId: string; userId: string;
-  title: string; description: string; completed: boolean;
-  priority: 'low' | 'medium' | 'high'; category: string;
-  dueDate: string | null; createdAt: string; updatedAt: string;
-  user?: { id: string; name: string; avatar: string | null };
-}
-
-export interface Member {
-  userId: string; role: string; joinedAt: string;
-  user?: { id: string; name: string; avatar: string | null; email: string };
-}
-
-export interface Workspace {
-  id: string; name: string; description: string; owner: string;
-  members: Member[]; inviteCode: string; createdAt: string;
-}
-
-type FilterType = 'all' | 'my' | 'completed' | 'pending' | 'high' | 'history' | 'analytics';
+type Panel = 'none' | 'addTask' | 'search' | 'notifications' | 'settings';
 
 export default function DashboardPage() {
   const { id: wsId } = useParams<{ id: string }>();
-  const { user, token } = useAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
-  const { socket, onlineUsers, joinWorkspace, leaveWorkspace } = useSocket();
+  const { socket, onlineUsers } = useSocket();
   const navigate = useNavigate();
+  const { workspace, setWorkspace, tasks, loading, toggleTask, deleteTask, removeMember, addLocalTask } = useWorkspace(wsId, user?.id);
 
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<FilterType>('all');
-  const [filterUser, setFilterUser] = useState<string>('all');
-  const [filterPriority, setFilterPriority] = useState<string>('all');
-  const [filterCategory, setFilterCategory] = useState<string>('all');
-  const [selectedDate, setSelectedDate] = useState<string>('');
-
-  const [showAddTask, setShowAddTask] = useState(false);
+  const [view, setView] = useState<ViewFilter>(defaultFilters.view);
+  const [memberFilter, setMemberFilter] = useState<string>('all');
+  const [selectedDate, setSelectedDate] = useState('');
+  const [panel, setPanel] = useState<Panel>('none');
   const [editingTask, setEditingTask] = useState<Task | null>(null);
-  const [showSearch, setShowSearch] = useState(false);
-  const [showNotifs, setShowNotifs] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
-  const [showFilterBar, setShowFilterBar] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const api = useCallback(() => axios.create({
-    baseURL: API_BASE, headers: { Authorization: `Bearer ${token}` }
-  }), [token]);
+  const visibleTasks = useMemo(
+    () => filterTasks(tasks, { ...defaultFilters, view, userId: memberFilter, date: selectedDate }, user?.id),
+    [tasks, view, memberFilter, selectedDate, user?.id],
+  );
+  const counts = useMemo(() => countTasks(tasks, user?.id), [tasks, user?.id]);
+  const progressOf = useCallback((uid: string) => memberProgress(tasks, uid), [tasks]);
+  const closePanel = () => setPanel('none');
 
-  // Fetch workspace + tasks
-  const fetchAll = async () => {
-    if (!wsId) return;
-    try {
-      const [wsRes, taskRes] = await Promise.all([
-        api().get(`/workspaces/${wsId}`),
-        api().get(`/tasks/workspace/${wsId}`)
-      ]);
-      setWorkspace(wsRes.data);
-      setTasks(taskRes.data);
-    } catch {
-      showToast('Failed to load workspace', 'error');
-      navigate('/workspaces');
-    } finally { setLoading(false); }
-  };
-
-  useEffect(() => { fetchAll(); }, [wsId]);
-
-  // Join socket room for real-time
-  useEffect(() => {
-    if (wsId && socket) {
-      joinWorkspace(wsId);
-      return () => leaveWorkspace(wsId);
-    }
-  }, [wsId, socket]);
-
-  // Socket event listeners
-  useEffect(() => {
-    if (!socket) return;
-    const onTaskCreated = (task: Task) => setTasks(prev => prev.some(t => t.id === task.id) ? prev : [...prev, task]);
-    const onTaskUpdated = (task: Task) => setTasks(prev => prev.map(t => t.id === task.id ? task : t));
-    const onTaskDeleted = ({ id }: { id: string }) => setTasks(prev => prev.filter(t => t.id !== id));
-    const onTaskToggled = (task: Task) => setTasks(prev => prev.map(t => t.id === task.id ? task : t));
-    const onMemberJoined = ({ workspace: ws }: { workspace: Workspace }) => { setWorkspace(ws); showToast('A new member joined!', 'info'); };
-    const onMemberRemoved = ({ userId }: { workspaceId: string; userId: string }) => {
-      setWorkspace(prev => prev ? { ...prev, members: prev.members.filter(m => m.userId !== userId) } : prev);
-    };
-    const onWsUpdated = (ws: Workspace) => setWorkspace(ws);
-    const onWsDeleted = () => { showToast('This workspace was deleted', 'warning'); navigate('/workspaces'); };
-
-    socket.on('task-created', onTaskCreated);
-    socket.on('task-updated', onTaskUpdated);
-    socket.on('task-deleted', onTaskDeleted);
-    socket.on('task-toggled', onTaskToggled);
-    socket.on('member-joined', onMemberJoined);
-    socket.on('member-removed', onMemberRemoved);
-    socket.on('workspace-updated', onWsUpdated);
-    socket.on('workspace-deleted', onWsDeleted);
-
-    return () => {
-      socket.off('task-created', onTaskCreated);
-      socket.off('task-updated', onTaskUpdated);
-      socket.off('task-deleted', onTaskDeleted);
-      socket.off('task-toggled', onTaskToggled);
-      socket.off('member-joined', onMemberJoined);
-      socket.off('member-removed', onMemberRemoved);
-      socket.off('workspace-updated', onWsUpdated);
-      socket.off('workspace-deleted', onWsDeleted);
-    };
-  }, [socket, navigate]);
-
-  const toggleTask = async (task: Task) => {
-    if (task.userId !== user?.id) return;
-    try {
-      await api().patch(`/tasks/${task.id}/toggle`);
-    } catch { showToast('Failed to update task', 'error'); }
-  };
-
-  const deleteTask = async (taskId: string) => {
-    try {
-      await api().delete(`/tasks/${taskId}`);
-      showToast('Task deleted', 'success');
-    } catch { showToast('Failed to delete', 'error'); }
-  };
-
-  // Filter tasks
-  const getFilteredTasks = (taskList: Task[]) => {
-    return taskList.filter(t => {
-      if (filter === 'my' && t.userId !== user?.id) return false;
-      if (filter === 'completed' && !t.completed) return false;
-      if (filter === 'pending' && t.completed) return false;
-      if (filter === 'high' && t.priority !== 'high') return false;
-      if (filterUser !== 'all' && t.userId !== filterUser) return false;
-      if (filterPriority !== 'all' && t.priority !== filterPriority) return false;
-      if (filterCategory !== 'all' && t.category !== filterCategory) return false;
-      if (selectedDate && t.dueDate !== selectedDate) return false; // Filter by calendar date
-      return true;
-    });
-  };
-
-  const myTasks = getFilteredTasks(tasks.filter(t => t.userId === user?.id));
-  const friendTasks = tasks.filter(t => t.userId !== user?.id);
-
-  // Group friend tasks by user
-  const friendsByUser = workspace?.members
-    .filter(m => m.userId !== user?.id)
-    .map(m => ({
-      member: m,
-      tasks: getFilteredTasks(friendTasks.filter(t => t.userId === m.userId))
-    })) ?? [];
-
-  // Stats
-  const totalTasks = tasks.length;
-  const completedTasks = tasks.filter(t => t.completed).length;
-  const pendingTasks = totalTasks - completedTasks;
-  const myCompleted = tasks.filter(t => t.userId === user?.id && t.completed).length;
-  const myTotal = tasks.filter(t => t.userId === user?.id).length;
-
-  const getMemberProgress = (uid: string) => {
-    const memberTasks = tasks.filter(t => t.userId === uid);
-    if (!memberTasks.length) return 0;
-    return Math.round((memberTasks.filter(t => t.completed).length / memberTasks.length) * 100);
-  };
-
-  const priorityClass = (p: string) =>
-    p === 'high' ? 'priority-high' : p === 'medium' ? 'priority-medium' : 'priority-low';
-
-  const catClass = (c: string) => `cat-${c}` as string;
-
-  const Avatar = ({ user: u, size = 8 }: { user?: { name: string; avatar: string | null } | null; size?: number }) => {
-    if (!u) return <div className={`w-${size} h-${size} rounded-full bg-gray-600`} />;
-    return u.avatar
-      ? <img src={u.avatar} alt={u.name} className={`w-${size} h-${size} rounded-full object-cover flex-shrink-0`} />
-      : <div className={`w-${size} h-${size} rounded-full bg-brand-600/30 flex items-center justify-center flex-shrink-0`}>
-          <span className={`${size <= 8 ? 'text-xs' : 'text-sm'} font-bold text-brand-400`}>{u.name[0]?.toUpperCase()}</span>
-        </div>;
-  };
-
-  const TaskRow = ({ task, isOwn }: { task: Task; isOwn: boolean }) => {
-    const [menuOpen, setMenuOpen] = useState(false);
-    const due = getDueLabel(task.dueDate, task.completed);
-
+  if (loading) {
     return (
-      <div className={`task-card group relative ${task.completed ? 'completed' : ''}`}>
-        <div className="flex items-start gap-3">
-          {/* Checkbox */}
-          <button
-            onClick={() => isOwn && toggleTask(task)}
-            className={`task-checkbox mt-0.5 ${task.completed ? 'checked' : ''} ${!isOwn ? 'readonly' : 'hover:border-brand-400'}`}
-            disabled={!isOwn}
-            title={isOwn ? 'Toggle completion' : 'Read-only'}
-          >
-            {task.completed && <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 12 12">
-              <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>}
-          </button>
-
-          {/* Content */}
-          <div className="flex-1 min-w-0">
-            <p className={`font-medium text-sm ${task.completed ? 'line-through' : ''}`}
-              style={{ color: task.completed ? 'var(--text-muted)' : 'var(--text-primary)' }}>
-              {task.title}
-            </p>
-            {task.description && (
-              <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>{task.description}</p>
-            )}
-            <div className="flex flex-wrap items-center gap-1.5 mt-2">
-              {/* Task Owner Tag */}
-              <div className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-white/5 border border-white/10" style={{ color: 'var(--text-secondary)' }}>
-                <Avatar user={task.user} size={4} />
-                <span>{task.userId === user?.id ? 'Me' : task.user?.name || 'Someone'}</span>
-              </div>
-              {due && (
-                <span className={`text-xs flex items-center gap-1 ${due.cls}`}>
-                  <Clock className="w-3 h-3" /> {due.label}
-                </span>
-              )}
-            </div>
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-brand-600 animate-pulse flex items-center justify-center">
+            <CheckSquare className="w-5 h-5 text-white" />
           </div>
-
-          {/* Actions (own tasks only) */}
-          {isOwn && (
-            <div className="flex items-center gap-1">
-              <button onClick={() => setEditingTask(task)}
-                className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white/10 text-gray-400 hover:text-white"
-                title="Edit task">
-                <Edit3 className="w-3.5 h-3.5" />
-              </button>
-              <button onClick={() => {
-                if (confirm('Delete this task?')) {
-                  deleteTask(task.id);
-                }
-              }}
-                className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-500/10 text-gray-400 hover:text-red-400"
-                title="Delete task">
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Loading workspace…</p>
         </div>
       </div>
     );
-  };
-
-  const hour = new Date().getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-
-  if (loading) return (
-    <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--bg-primary)' }}>
-      <div className="flex flex-col items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-brand-600 animate-pulse flex items-center justify-center">
-          <CheckSquare className="w-5 h-5 text-white" />
-        </div>
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Loading workspace…</p>
-      </div>
-    </div>
-  );
-
-  if (!workspace) return null;
+  }
+  if (!workspace || !wsId) return null;
 
   const isOwner = workspace.owner === user?.id;
+  const friends = workspace.members.filter((m) => m.userId !== user?.id);
 
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg-primary)' }}>
-      {/* Top Navbar */}
-      <nav className="border-b sticky top-0 z-30 flex-shrink-0"
-        style={{ background: 'rgba(15,15,26,0.95)', backdropFilter: 'blur(20px)', borderColor: 'var(--border)' }}>
-        <div className="px-4 h-14 flex items-center gap-3">
-          {/* Left */}
-          <button onClick={() => navigate('/workspaces')}
-            className="p-1.5 rounded-lg hover:bg-white/5 transition-colors flex-shrink-0"
-            style={{ color: 'var(--text-muted)' }}>
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <div className="w-7 h-7 rounded-lg bg-brand-600 flex items-center justify-center flex-shrink-0">
-            <CheckSquare className="w-3.5 h-3.5 text-white" />
-          </div>
-          <div className="flex flex-col leading-tight min-w-0">
-            <span className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>{workspace.name}</span>
-            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{workspace.members.length} members</span>
-          </div>
-
-          <div className="flex-1" />
-
-          {/* Right actions */}
-          <button onClick={() => setShowSearch(true)}
-            className="p-2 rounded-lg hover:bg-white/5 transition-colors hidden sm:block"
-            style={{ color: 'var(--text-muted)' }} title="Search">
-            <Search className="w-4.5 h-4.5" />
-          </button>
-          <button onClick={() => setShowMembers(!showMembers)}
-            className="p-2 rounded-lg hover:bg-white/5 transition-colors hidden sm:block"
-            style={{ color: 'var(--text-muted)' }} title="Members">
-            <Users className="w-4.5 h-4.5" />
-          </button>
-          <button onClick={() => setShowNotifs(!showNotifs)}
-            className="p-2 rounded-lg hover:bg-white/5 transition-colors"
-            style={{ color: 'var(--text-muted)' }} title="Notifications">
-            <Bell className="w-4.5 h-4.5" />
-          </button>
-          {isOwner && (
-            <button onClick={() => setShowSettings(true)}
-              className="p-2 rounded-lg hover:bg-white/5 transition-colors"
-              style={{ color: 'var(--text-muted)' }} title="Settings">
-              <Settings className="w-4.5 h-4.5" />
-            </button>
-          )}
-          {/* User avatar */}
-          <button onClick={() => navigate('/profile')}
-            className="flex-shrink-0">
-            <Avatar user={user ? { name: user.name, avatar: user.avatar } : null} size={8} />
-          </button>
-          {/* Mobile menu */}
-          <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-2 rounded-lg hover:bg-white/5 sm:hidden"
-            style={{ color: 'var(--text-muted)' }}>
-            <Menu className="w-4 h-4" />
-          </button>
-        </div>
-      </nav>
+      <DashboardNav
+        workspace={workspace}
+        user={user}
+        isOwner={isOwner}
+        onSearch={() => setPanel('search')}
+        onToggleMembers={() => setShowMembers((v) => !v)}
+        onToggleNotifications={() => setPanel((p) => (p === 'notifications' ? 'none' : 'notifications'))}
+        onSettings={() => setPanel('settings')}
+        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+      />
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* Sidebar */}
-        <aside className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} sm:translate-x-0 fixed sm:relative top-14 sm:top-0 z-20 sm:z-auto
-          w-64 flex-shrink-0 border-r flex flex-col transition-transform duration-300`}
-          style={{ background: 'var(--bg-secondary)', borderColor: 'var(--border)', height: 'calc(100vh - 56px)' }}>
-          <div className="p-4 flex-1 overflow-y-auto">
-            {/* Filter tabs */}
-            <div className="mb-6">
-              <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>View</p>
-              {([
-                ['all', 'All Tasks', CheckSquare],
-                ['my', 'My Tasks', CheckCircle2],
-                ['completed', 'Completed', CheckCircle2],
-                ['pending', 'Pending', Circle],
-                ['high', 'High Priority', AlertTriangle],
-              ] as const).map(([val, label, Icon]) => (
-                <button key={val} onClick={() => { setFilter(val); setSidebarOpen(false); }}
-                  className={`sidebar-item w-full ${filter === val ? 'active' : ''}`}>
-                  <Icon className="w-4 h-4" />
-                  <span>{label}</span>
-                  <span className="ml-auto text-xs px-1.5 py-0.5 rounded-md" style={{ background: 'var(--bg-card)' }}>
-                    {val === 'all' ? tasks.length
-                      : val === 'my' ? myTotal
-                      : val === 'completed' ? completedTasks
-                      : val === 'pending' ? pendingTasks
-                      : tasks.filter(t => t.priority === 'high').length}
-                  </span>
-                </button>
-              ))}
-              {/* History tab */}
-              <button onClick={() => { setFilter('history'); setSidebarOpen(false); }}
-                className={`sidebar-item w-full ${filter === 'history' ? 'active' : ''}`}>
-                <History className="w-4 h-4" />
-                <span>History</span>
-              </button>
-              {/* Analytics tab */}
-              <button onClick={() => { setFilter('analytics'); setSidebarOpen(false); }}
-                className={`sidebar-item w-full ${filter === 'analytics' ? 'active' : ''}`}>
-                <BarChart3 className="w-4 h-4" />
-                <span>Analytics</span>
-              </button>
-            </div>
+        <Sidebar
+          open={sidebarOpen}
+          view={view}
+          counts={counts}
+          members={workspace.members}
+          currentUserId={user?.id}
+          onlineUsers={onlineUsers}
+          selectedMember={memberFilter}
+          progressOf={progressOf}
+          onSelectView={(v) => { setView(v); setSidebarOpen(false); }}
+          onSelectMember={(uid) => {
+            setMemberFilter((prev) => (prev === uid ? 'all' : uid));
+            if (view === 'history') setView('all');
+          }}
+        />
+        {sidebarOpen && <div className="fixed inset-0 z-10 bg-black/50 sm:hidden" onClick={() => setSidebarOpen(false)} />}
 
-            {/* Members progress */}
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>Members</p>
-              <div className="space-y-3">
-                {workspace.members.map(m => {
-                  const prog = getMemberProgress(m.userId);
-                  const isOnline = onlineUsers.has(m.userId);
-                  const isActive = filterUser === m.userId;
-                  return (
-                    <button key={m.userId} 
-                      onClick={() => {
-                        setFilterUser(prev => prev === m.userId ? 'all' : m.userId);
-                        if (filter === 'history') setFilter('all');
-                      }}
-                      className={`w-full text-left flex flex-col gap-2 p-2.5 rounded-xl transition-all bg-white/5 border 
-                        ${isActive ? 'border-brand-500/50 bg-brand-600/10' : 'border-white/5 hover:bg-white/10'}`}>
-                      <div className="flex items-center gap-2.5">
-                        <div className="relative">
-                          <Avatar user={m.user ? { name: m.user.name, avatar: m.user.avatar } : null} size={6} />
-                          <div className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border ${isOnline ? 'online-dot' : 'offline-dot'}`}
-                            style={{ borderColor: 'var(--bg-secondary)' }} />
-                        </div>
-                        <span className="text-xs font-semibold truncate flex-1" style={{ color: 'var(--text-primary)' }}>
-                          {m.userId === user?.id ? 'You' : m.user?.name}
-                        </span>
-                        <span className="text-xs font-bold text-brand-400">{prog}%</span>
-                      </div>
-                      <div className="progress-bar w-full mt-1" style={{ height: '3px' }}>
-                        <div className="progress-fill" style={{ width: `${prog}%` }} />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </aside>
-
-        {/* Overlay for mobile sidebar */}
-        {sidebarOpen && (
-          <div className="fixed inset-0 z-10 bg-black/50 sm:hidden" onClick={() => setSidebarOpen(false)} />
-        )}
-
-        {/* Main content */}
         <main className="flex-1 overflow-y-auto">
           <div className="max-w-4xl mx-auto px-4 py-6">
-            {/* Greeting + stats */}
             <div className="mb-6">
               <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
-                {greeting}, {user?.name?.split(' ')[0]} 👋
+                {greetingFor(new Date().getHours())}, {user?.name?.split(' ')[0]} 👋
               </h1>
               <p style={{ color: 'var(--text-secondary)' }}>{workspace.name} · {workspace.members.length} members</p>
             </div>
 
-            {/* ── HISTORY VIEW ── */}
-            {filter === 'history' ? (
-              <ActivityFeed
-                workspaceId={wsId!}
-                token={token!}
-                socket={socket}
-                currentUserId={user?.id || ''}
-              />
-            ) : filter === 'analytics' ? (
-              <AnalyticsFeed
-                tasks={tasks}
-                members={workspace.members}
-                currentUserId={user?.id || ''}
-              />
+            {view === 'history' ? (
+              <ActivityFeed workspaceId={wsId} socket={socket} currentUserId={user?.id || ''} />
+            ) : view === 'analytics' ? (
+              <AnalyticsFeed tasks={tasks} members={workspace.members} currentUserId={user?.id || ''} />
             ) : (
               <>
-                {/* Progress Banner & Statuses (Separate Sections) */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                  {/* My Status */}
-                  <div className="glass rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between" style={{ minHeight: '120px' }}>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--text-secondary)' }}>My Status</p>
-                        <p className="text-xl font-bold" style={{ color: 'var(--text-primary)' }}>
-                          {myCompleted} <span className="text-sm font-normal" style={{ color: 'var(--text-secondary)' }}>/ {myTotal} tasks completed</span>
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-1.5 relative z-10">
-                        <TrendingUp className="w-5 h-5 text-brand-400 opacity-60" />
-                        <span className="text-3xl font-extrabold" style={{ color: 'var(--text-primary)' }}>
-                          {myTotal ? Math.round((myCompleted / myTotal) * 100) : 0}%
-                        </span>
-                      </div>
-                    </div>
-                    <div className="progress-bar mt-4" style={{ height: '4px' }}>
-                      <div className="progress-fill" style={{ width: `${myTotal ? (myCompleted / myTotal) * 100 : 0}%` }} />
-                    </div>
-                  </div>
-
-                  {/* Friends' Status */}
-                  <div className="glass rounded-2xl p-5 flex flex-col justify-between" style={{ minHeight: '120px' }}>
-                    <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--text-secondary)' }}>Friends' Status</p>
-                    <div className="space-y-3 overflow-y-auto max-h-20">
-                      {workspace.members.filter(m => m.userId !== user?.id).length === 0 ? (
-                        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>No friends in this workspace yet</p>
-                      ) : (
-                        workspace.members.filter(m => m.userId !== user?.id).map(m => {
-                          const prog = getMemberProgress(m.userId);
-                          return (
-                            <div key={m.userId} className="flex items-center justify-between">
-                              <div className="flex items-center gap-2">
-                                <Avatar user={m.user ? { name: m.user.name, avatar: m.user.avatar } : null} size={6} />
-                                <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{m.user?.name}</span>
-                              </div>
-                              <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>{prog}% complete</span>
-                            </div>
-                          );
-                        })
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Date-wise Unified Tasks Feed */}
-                <div className="space-y-6">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-                        {selectedDate ? `Tasks for ${selectedDate}` : 'Workspace tasks (Date-wise)'}
-                      </h2>
-                      {selectedDate && (
-                        <button onClick={() => setSelectedDate('')} className="text-xs px-2 py-1 rounded bg-red-500/10 hover:bg-red-500/20 text-red-400 transition-colors">
-                          Clear Date Filter
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-full border border-white/10" style={{ background: 'var(--bg-card)', color: 'var(--text-secondary)' }}>
-                        <Calendar className="w-3.5 h-3.5" />
-                        <input 
-                          type="date" 
-                          value={selectedDate} 
-                          onChange={(e) => setSelectedDate(e.target.value)} 
-                          className="bg-transparent border-none outline-none text-xs cursor-pointer"
-                          style={{ color: 'var(--text-primary)' }}
-                        />
-                      </div>
-                      <button onClick={() => setShowAddTask(true)} className="btn-primary flex items-center gap-1.5 text-xs py-1.5 px-3">
-                        <Plus className="w-3.5 h-3.5" /> Add Task
-                      </button>
-                    </div>
-                  </div>
-
-                  {(() => {
-                    const filteredAllTasks = getFilteredTasks(tasks);
-
-                    const groups = groupByDueDate(filteredAllTasks);
-
-                    if (filteredAllTasks.length === 0) {
-                      return (
-                        <div className="flex flex-col items-center gap-2 py-12 rounded-2xl border border-dashed"
-                          style={{ borderColor: 'var(--border)' }}>
-                          <span className="text-3xl">📝</span>
-                          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>No tasks found in this view</p>
-                          <button onClick={() => setShowAddTask(true)} className="text-sm text-brand-400 hover:text-brand-300 transition-colors">
-                            + Add a task
-                          </button>
-                        </div>
-                      );
-                    }
-
-                    return groups.map(g => (
-                      <section key={g.title} className="glass rounded-2xl p-4 border" style={{ borderColor: 'var(--border)' }}>
-                        <h3 className="text-sm font-bold mb-3 flex items-center justify-between" style={{ color: 'var(--text-primary)' }}>
-                          <span>{g.title}</span>
-                          <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-white/5" style={{ color: 'var(--text-muted)' }}>
-                            {g.tasks.length} {g.tasks.length === 1 ? 'task' : 'tasks'}
-                          </span>
-                        </h3>
-                        <div className="space-y-2">
-                          {g.tasks.map(t => (
-                            <TaskRow key={t.id} task={t} isOwn={t.userId === user?.id} />
-                          ))}
-                        </div>
-                      </section>
-                    ));
-                  })()}
-                </div>
+                <StatusCards myCompleted={counts.myCompleted} myTotal={counts.my} friends={friends} progressOf={progressOf} />
+                <TaskBoard
+                  tasks={visibleTasks}
+                  currentUserId={user?.id}
+                  selectedDate={selectedDate}
+                  onSelectDate={setSelectedDate}
+                  onAdd={() => setPanel('addTask')}
+                  onToggle={toggleTask}
+                  onEdit={setEditingTask}
+                  onDelete={deleteTask}
+                />
               </>
             )}
           </div>
         </main>
 
-        {/* Right panels */}
         {showMembers && (
-          <aside className="hidden lg:flex flex-col w-72 border-l flex-shrink-0"
-            style={{ background: 'var(--bg-secondary)', borderColor: 'var(--border)' }}>
-            <div className="p-4 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
-              <h3 className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>Members</h3>
-              <button onClick={() => setShowMembers(false)} className="p-1 rounded hover:bg-white/5" style={{ color: 'var(--text-muted)' }}>
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {workspace.members.map(m => {
-                const prog = getMemberProgress(m.userId);
-                const isOnline = onlineUsers.has(m.userId);
-                const mTasks = tasks.filter(t => t.userId === m.userId);
-                return (
-                  <div key={m.userId} className="task-card">
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="relative">
-                        <Avatar user={m.user ? { name: m.user.name, avatar: m.user.avatar } : null} size={10} />
-                        <div className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 ${isOnline ? 'online-dot' : 'offline-dot'}`}
-                          style={{ borderColor: 'var(--bg-card)' }} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-sm truncate" style={{ color: 'var(--text-primary)' }}>
-                          {m.userId === user?.id ? `${m.user?.name} (You)` : m.user?.name}
-                        </p>
-                        <p className="text-xs capitalize" style={{ color: 'var(--text-muted)' }}>{m.role}</p>
-                      </div>
-                      {isOwner && m.userId !== user?.id && (
-                        <button onClick={async () => {
-                          if (!confirm(`Remove ${m.user?.name}?`)) return;
-                          try {
-                            await api().delete(`/workspaces/${wsId}/members/${m.userId}`);
-                            showToast('Member removed', 'success');
-                          } catch { showToast('Failed to remove', 'error'); }
-                        }} className="p-1 rounded hover:bg-red-500/10 transition-colors text-red-400 opacity-0 group-hover:opacity-100">
-                          <UserMinus className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>
-                      <span>{mTasks.filter(t => t.completed).length}/{mTasks.length} done</span>
-                      <span>{prog}%</span>
-                    </div>
-                    <div className="progress-bar" style={{ height: '4px' }}>
-                      <div className="progress-fill" style={{ width: `${prog}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* Invite code */}
-              <div className="task-card mt-4">
-                <p className="text-xs font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>Invite Code</p>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 text-center font-mono font-bold text-brand-400 bg-brand-600/10 rounded-lg px-3 py-2">
-                    {workspace.inviteCode}
-                  </code>
-                  <button onClick={() => { navigator.clipboard.writeText(workspace.inviteCode); showToast('Copied!', 'success'); }}
-                    className="p-2 rounded-lg hover:bg-white/5 transition-colors" style={{ color: 'var(--text-muted)' }}>
-                    <Copy className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </aside>
+          <MembersPanel
+            workspace={workspace}
+            tasks={tasks}
+            currentUserId={user?.id}
+            isOwner={isOwner}
+            onlineUsers={onlineUsers}
+            progressOf={progressOf}
+            onRemove={removeMember}
+            onCopyCode={() => { navigator.clipboard.writeText(workspace.inviteCode); showToast('Copied!', 'success'); }}
+            onClose={() => setShowMembers(false)}
+          />
         )}
       </div>
 
-      {/* Modals */}
-      {showAddTask && wsId && (
-        <AddTaskModal workspaceId={wsId} token={token!} onClose={() => setShowAddTask(false)}
-          onCreated={() => { showToast('Task added!', 'success'); }} />
+      {panel === 'addTask' && (
+        <AddTaskModal workspaceId={wsId} onClose={closePanel}
+          onCreated={(task) => { addLocalTask(task); showToast('Task added!', 'success'); }} />
       )}
       {editingTask && (
-        <EditTaskModal task={editingTask} token={token!} onClose={() => setEditingTask(null)}
-          onUpdated={() => { showToast('Task updated!', 'success'); }} />
+        <EditTaskModal task={editingTask} onClose={() => setEditingTask(null)}
+          onUpdated={(task) => { addLocalTask(task); showToast('Task updated!', 'success'); }} />
       )}
-      {showSearch && (
-        <SearchModal tasks={tasks} currentUserId={user?.id || ''} onClose={() => setShowSearch(false)} />
-      )}
-      {showNotifs && token && (
-        <NotificationPanel token={token} onClose={() => setShowNotifs(false)} />
-      )}
-      {showSettings && workspace && token && (
-        <WorkspaceSettingsModal workspace={workspace} token={token}
-          onClose={() => setShowSettings(false)}
-          onUpdated={setWorkspace}
+      {panel === 'search' && <SearchModal tasks={tasks} currentUserId={user?.id || ''} onClose={closePanel} />}
+      {panel === 'notifications' && <NotificationPanel onClose={closePanel} />}
+      {panel === 'settings' && (
+        <WorkspaceSettingsModal workspace={workspace} onClose={closePanel} onUpdated={setWorkspace}
           onDeleted={() => navigate('/workspaces')} />
       )}
     </div>
